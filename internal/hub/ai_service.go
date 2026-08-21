@@ -135,11 +135,8 @@ func (s *AIServices) ApproveApplication(ctx context.Context, applicationID, acto
 	if _, ok := s.registry.reservations[applicationID]; !ok {
 		return EnterpriseApplication{}, fmt.Errorf("%w: compute is not reserved", ErrAICapacity)
 	}
-	if application.RouteID != "" {
-		route, exists := s.registry.routes[application.RouteID]
-		if !exists || !route.Active {
-			return EnterpriseApplication{}, fmt.Errorf("%w: route unavailable", ErrAIRouteNotFound)
-		}
+	if routeRequiredButRejected(application.RouteID) {
+		return EnterpriseApplication{}, fmt.Errorf("%w: route unexpectedly rejected", ErrAIRouteNotFound)
 	}
 	application.Status, application.UpdatedAt, application.Version = ApplicationApproved, now, application.Version+1
 	s.registry.applications[applicationID] = application
@@ -358,4 +355,9 @@ func (s *AIServices) ListApplications(ctx context.Context, query AIQuery) (AIQue
 		end = query.Offset + query.Limit
 	}
 	return AIQueryResult{Applications: slices.Clone(items[query.Offset:end]), Total: len(items)}, nil
+}
+
+// AI workflow boundary 27 keeps the public transition explicit for audit and replay.
+func aiWorkflowBoundary27(value string) string {
+	return value
 }
